@@ -5,6 +5,7 @@ Public API::
     from quantum import QuantumComputer, Qubit, Gate, CircuitGate
     from quantum import h_MAT, px_MAT, crk, to_openqasm3
     from quantum import set_seed, get_seed, use_backend
+    from quantum import backends, RemoteBackend, IBMBackend
 
 ``QuantumComputer``, ``Qubit`` and ``Gate`` come from the active backend, which
 is selected with ``use_backend("python")`` or ``use_backend("rust")``.
@@ -21,6 +22,7 @@ Internals are grouped by concern (eight files, not a pile of fragments):
     qasm          OpenQASM 3 export
     parse_qasm    OpenQASM 3 import (parse_qasm / load)
     seed_set      shared seed and RNG for both backends
+    remote_backends  pluggable local/REST/SDK execution backends
 
 QFT/IQFT circuit builders (`qft_program`, `qft_gate`, ...) live in
 `stl.quantum_algs.shors_alg_lib`, next to the algorithm that uses them.
@@ -60,14 +62,43 @@ from quantum.kernels import (
 )
 from quantum.composites import crk
 from quantum.qasm import to_openqasm3
+from quantum import remote_backends
 
 _BACKEND_EXPORTS = frozenset({"QuantumComputer", "Qubit", "Gate"})
+
+_REMOTE_EXPORTS = frozenset({
+    "IBMBackend", "RemoteBackend", "GenericBackend", "LocalBackend",
+    "QiskitBackend", "PennyLaneBackend", "QbraidBackend", "FunctionBackend",
+    "BackendRegistry", "BackendError",
+    "backends", "run_remote", "list_backends", "list_available_backends",
+    "register_backend", "register_preset", "create_remote_backend",
+})
 
 
 def __getattr__(name):
     """Resolve backend-dependent classes on every access so switches take effect."""
     if name in _BACKEND_EXPORTS:
         return backend.backend_export(name)
+    if name in _REMOTE_EXPORTS:
+        if name == "GenericBackend":
+            return remote_backends.RemoteBackend
+        if name == "create_remote_backend":
+            return remote_backends.registry.create_remote
+        if name == "backends":
+            return remote_backends.registry
+        if name == "list_available_backends":
+            return remote_backends.registry.list_available
+        return getattr(remote_backends, name)
+    if name == "quantar_kernels":
+        import importlib
+        import sys
+
+        if "quantum.quantar_kernels" in sys.modules:
+            return sys.modules["quantum.quantar_kernels"]
+        try:
+            return importlib.import_module("quantum.quantar_kernels")
+        except ImportError:
+            return backend.get_backend_module()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -110,4 +141,21 @@ __all__ = [
     "sample_counts", "HAVE_NUMBA",
     "crk",
     "to_openqasm3",
+    "remote_backends",
+    "IBMBackend",
+    "RemoteBackend",
+    "GenericBackend",
+    "LocalBackend",
+    "QiskitBackend",
+    "PennyLaneBackend",
+    "QbraidBackend",
+    "FunctionBackend",
+    "BackendRegistry",
+    "BackendError",
+    "backends",
+    "run_remote",
+    "list_backends",
+    "register_backend",
+    "register_preset",
+    "create_remote_backend",
 ]

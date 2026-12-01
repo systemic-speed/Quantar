@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from typing import overload
 
 import numpy as np
-from typing import Callable
+from typing import Callable, Self
 
 from quantum import seed_set
 
@@ -316,7 +316,7 @@ class QuantumComputer:
 
         if callable(operation):
             operation(
-                self,
+                self, #type: ignore
                 [self.index_of(qubit) for qubit in target_qubits],
                 [self.index_of(qubit) for qubit in (control_qubits or [])],
             )
@@ -507,7 +507,7 @@ class QuantumComputer:
             self._recording = was_recording
 
     def qft(self, qubits: list[Qubit | int | str], *, inverse: bool = False,
-            record: bool | None = None) -> "QuantumComputer":
+            record: bool | None = None) -> Self:
         """Apply a Quantum Fourier Transform to the given qubits.
 
         The transform is built from Hadamards, controlled phase shifts and a
@@ -529,7 +529,7 @@ class QuantumComputer:
 
         from stl.quantum_algs.shors_alg_lib import qft_program, iqft_program
 
-        program = (iqft_program if inverse else qft_program)(self, targets)
+        program = (iqft_program if inverse else qft_program)(self, targets) #type: ignore
 
         if record is None:
             self.apply(program)
@@ -546,15 +546,15 @@ class QuantumComputer:
 
         return self
 
-    def iqft(self, qubits: list[Qubit | int | str], **kwargs) -> "QuantumComputer":
+    def iqft(self, qubits: list[Qubit | int | str], **kwargs) -> Self:
         """Apply a fast Inverse Quantum Fourier Transform.
 
         Equivalent to `qft(qubits, inverse=True)`.
         """
         return self.qft(qubits, inverse=True, **kwargs)
 
-    def measure_pauli(self, pauli: str, qubits: list[Qubit | int | str],
-                      shots: int = 1000) -> float:
+    def measure_pauli(self, pauli: str, qubits: list[Qubit | int | str], shots: int = 1000) -> float:
+
         """Estimate the expectation value of a Pauli string.
 
         Each qubit is rotated into the Z basis, sampled, then rotated back, so
@@ -567,7 +567,7 @@ class QuantumComputer:
             shots: Number of samples used for the estimate.
 
         Returns:
-            Expectation value <psi|pauli|psi> as a float.
+            Expectation value <pauli> as a float.
         """
         targets = [self.index_of(q) for q in qubits]
         if len(targets) != len(pauli):
@@ -641,6 +641,7 @@ class QuantumComputer:
 
         return {f"{i:0{self.num_qubits}b}": int(count) for i, count in enumerate(counts) if count}
 
+    
     def sample_parallel(self, circuit_func: Callable, num_samples: int = 1000, **circuit_func_kwargs):
         """Reset the computer and sample measurement outcomes in parallel."""
         if num_samples <= 0:
@@ -661,6 +662,10 @@ class QuantumComputer:
 
         counts = sample_counts(probabilities, num_samples, self.dimension)
         return {f"{i:0{self.num_qubits}b}": int(count) for i, count in enumerate(counts) if count}
+
+    @classmethod
+    def sample_circuit(cls, num_qubits, circuit_func: Callable, num_samples: int = 1000, **circuit_func_kwargs):
+        return cls(num_qubits).sample(lambda q: circuit_func(q, **circuit_func_kwargs), num_samples)
 
 
     def to_openqasm3(self) -> str:

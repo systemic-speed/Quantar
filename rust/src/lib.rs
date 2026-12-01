@@ -18,11 +18,24 @@
 mod api;
 mod gate;
 mod gates;
+#[allow(dead_code)]
 mod loader;
+#[allow(dead_code)]
 mod ops;
+#[cfg(unix)]
+mod jit;
+#[cfg(not(unix))]
+mod jit_stub;
+#[cfg(not(unix))]
+use jit_stub as jit;
+mod qasm;
+mod remote;
+mod optimize;
 mod physics;
 mod seed;
+#[allow(dead_code)]
 mod value;
+#[allow(dead_code)]
 mod vm;
 
 use gate::Gate;
@@ -726,5 +739,125 @@ fn quantar_kernels(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<api::SuppressHistory>()?;
     seed::register(m)?;
     physics::register(m)?;
+    m.add_function(wrap_pyfunction!(run_bytecode, m)?)?;
+    m.add_function(wrap_pyfunction!(validate_bytecode, m)?)?;
+    m.add_function(wrap_pyfunction!(qasm_export, m)?)?;
+    m.add_function(wrap_pyfunction!(remote_request, m)?)?;
+    m.add_function(wrap_pyfunction!(remote_token, m)?)?;
+    m.add_function(wrap_pyfunction!(remote_submit, m)?)?;
+    m.add_function(wrap_pyfunction!(remote_get, m)?)?;
+    m.add_function(wrap_pyfunction!(remote_parse_counts, m)?)?;
+    m.add_function(wrap_pyfunction!(jit_smallest_factor, m)?)?;
     Ok(())
 }
+
+#[pyfunction]
+fn run_bytecode(py: Python<'_>, data: &Bound<'_, PyAny>) -> PyResult<()> {
+    let text = if let Ok(text) = data.extract::<String>() {
+        text
+    } else if let Ok(bytes) = data.extract::<Vec<u8>>() {
+        loader::decode_container(&bytes).map_err(PyRuntimeError::new_err)?
+    } else {
+        return Err(PyTypeError::new_err(
+            "run_bytecode expects bytecode text or bytes",
+        ));
+    };
+    let module = loader::load_module_from_json(&text).map_err(PyRuntimeError::new_err)?;
+    let mut machine = vm::Vm::new(py, &module);
+    machine.run(module)?;
+    Ok(())
+}
+
+#[pyfunction]
+fn validate_bytecode(data: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = if let Ok(text) = data.extract::<String>() {
+        text
+    } else if let Ok(bytes) = data.extract::<Vec<u8>>() {
+        loader::decode_container(&bytes).map_err(PyRuntimeError::new_err)?
+    } else {
+        return Err(PyTypeError::new_err(
+            "validate_bytecode expects bytecode text or bytes",
+        ));
+    };
+    let module = loader::load_module_from_json(&text).map_err(PyRuntimeError::new_err)?;
+    Ok(module.name)
+}
+
+#[pyfunction]
+fn remote_request(
+    method: &str,
+    url: &str,
+    headers_json: &str,
+    body_json: &str,
+    timeout: u64,
+) -> PyResult<String> {
+    remote::request(method, url, headers_json, body_json, timeout).map_err(PyRuntimeError::new_err)
+}
+
+#[pyfunction]
+fn remote_token(
+    token_url: &str,
+    fields_json: &str,
+    style: &str,
+    timeout: u64,
+) -> PyResult<String> {
+    remote::exchange_token(token_url, fields_json, style, timeout).map_err(PyRuntimeError::new_err)
+}
+
+fn remote_config(token: Option<String>, headers_json: &str, timeout: u64) -> PyResult<remote::RemoteConfig> {
+    Ok(remote::RemoteConfig {
+        token,
+        headers: remote::parse_headers(headers_json).map_err(PyRuntimeError::new_err)?,
+        timeout_seconds: timeout,
+    })
+}
+
+#[pyfunction]
+fn remote_submit(
+    url: &str,
+    payload_json: &str,
+    token: Option<String>,
+    headers_json: &str,
+    timeout: u64,
+) -> PyResult<String> {
+    let config = remote_config(token, headers_json, timeout)?;
+    let payload: serde_json::Value =
+        serde_json::from_str(payload_json).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+    let value = remote::submit(&config, url, &payload).map_err(PyRuntimeError::new_err)?;
+    Ok(serde_json::to_string(&value).unwrap_or_else(|_| "{}".to_string()))
+}
+
+#[pyfunction]
+fn remote_get(
+    url: &str,
+    token: Option<String>,
+    headers_json: &str,
+    timeout: u64,
+) -> PyResult<String> {
+    let config = remote_config(token, headers_json, timeout)?;
+    let value = remote::get(&config, url).map_err(PyRuntimeError::new_err)?;
+    Ok(serde_json::to_string(&value).unwrap_or_else(|_| "{}".to_string()))
+}
+
+#[pyfunction]
+fn remote_parse_counts(
+    results_json: &str,
+    shots: u32,
+    paths_json: Option<&str>,
+) -> PyResult<Vec<(String, u32)>> {
+    let value: serde_json::Value =
+        serde_json::from_str(results_json).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+    Ok(remote::parse_counts(&value, shots, paths_json))
+}
+
+#[pyfunction]
+fn jit_smallest_factor(n: i64) -> PyResult<Option<i64>> {
+    Ok(jit::jit_smallest_factor(n))
+}
+
+#[pyfunction]
+fn qasm_export(num_qubits: usize, circuit_name: &str, gates_json: &str) -> PyResult<String> {
+    qasm::to_openqasm3(num_qubits, circuit_name, gates_json).map_err(PyRuntimeError::new_err)
+}
+
+

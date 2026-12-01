@@ -1,9 +1,5 @@
 # Quantar API guide
 
-> **AI-assisted docs.** Parts of this page were drafted or edited with AI
-> assistance. The project creator reviews and maintains the final text; see
-> [the AI notice](../website/docs/ai-notice.md).
-
 Version 1.3.1 (source tree and latest published release on PyPI).
 This page is the quick map of "where do I import X from?" and documents the
 public behavior that is easy to miss.
@@ -43,6 +39,7 @@ are resolved on first access.
 | Language | `parse`, `parse_ast`, `build_ast`, `lower_ast`, `compile_ast`, `install_import_hook`, `preload_imports` |
 | Simulator | `QuantumComputer`, `Qubit`, `Gate`, `CompositeGate`, `CircuitGate`, `named_gate`, `crk`, `to_openqasm3` |
 | Backend | `use_backend`, `set_backend`, `get_backend`, `available_backends`, `load_rust_backend`, `build_rust_backend`, `is_free_threaded` |
+| Execution backends | `backends`, `run_remote`, `IBMBackend`, `QiskitBackend`, `PennyLaneBackend`, `QbraidBackend`, `RemoteBackend`, `FunctionBackend`, `BackendRegistry` |
 | Seeding | `set_seed`, `get_seed`, `make_pcg64` |
 | Algorithms | `grovers_alg`, `shors_alg`, `qft_gate`, `iqft_gate`, `factor`, `Ansatz`, `Hamiltonian`, `QuantumOptimizer` |
 | Physics | `Quantity`, `Unit`, `Q`, `SI`, `Dual`, `VectorField`, `SpaceMetric`, `Trajectory`, `gradient`, `hessian`, `laplacian`, `momentum`, `angular_momentum`, `rust_available`, `use_rust_physics` |
@@ -72,6 +69,32 @@ quantum.seed_set               # shared seed/RNG module
 Additional gate matrices (`h_MAT`, `px_MAT`, `rz_MAT`, `qft_MAT`, ...), kernels
 (`apply_gate_kernel`, `sample_counts`, ...), and `is_free_threaded()` are also
 exported here. See `quantum.__all__`.
+
+### Execution backends
+
+`quantum.use_backend` chooses the *local simulator* (`python` or `rust`).
+`quantum.backends` is a separate registry of places a circuit can run, using
+the libraries from `pip install quantar-enhanced[backends]`:
+
+```python
+import quantum
+
+quantum.backends.list()             # local, qiskit, pennylane, qbraid, ibm
+quantum.backends.list_available()   # only installed libraries
+counts = quantum.backends.run(qasm, backend="qiskit", shots=1024)
+
+qiskit = quantum.backends.get("qiskit", mode="ibm", backend="ibm_brisbane")
+counts = qiskit.run(qasm)           # submits to IBM Quantum Runtime
+
+qbraid = quantum.backends.get("qbraid", provider="ionq", device="simulator")
+counts = qbraid.run(qasm)           # submits through qBraid
+```
+
+Every backend accepts an OpenQASM 3 string or a recorded `qc.op_hist` and
+returns `{bitstring: count}`. `QiskitBackend` (local Aer or IBM Runtime),
+`PennyLaneBackend`, `QbraidBackend`, `IBMBackend`, and the generic REST
+`RemoteBackend` all share that interface. Missing optional libraries are
+reported by `available == False` instead of failing at import time.
 
 ### `stl` and its subpackages
 

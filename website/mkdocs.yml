@@ -1,7 +1,7 @@
 site_name: Quantar
 site_url: https://quantar-lang.dev
 site_description: A Python toolkit for quantum computing and physics simulations with binary/unary and built-in gate operators.
-repo_url: https://github.com
+repo_url: https://github.com/systemic-speed/Quantar
 repo_name: systemic-speed/Quantar
 
 theme:
@@ -38,4 +38,3 @@ nav:
   - Syntax: syntax.md
   - Standard Library: stl.md
   - Releases: releases.md
-  - AI Notice: ai-notice.md
