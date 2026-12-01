@@ -1,5 +1,9 @@
 # Quantar roadmap
 
+> **AI-assisted docs.** Parts of this roadmap were drafted or edited with AI
+> assistance. The project creator reviews and maintains the final text; see
+> [the AI notice](website/docs/ai-notice.md).
+
 This is the working plan for Quantar after the `1.2.1` release. It is intentionally
 practical: each item describes what should change, why it matters, and roughly how
 large it is.
@@ -160,6 +164,21 @@ Theme: **make it faster, safer, reproducible, and available everywhere**.
   `measure_pauli`.
 - See `docs/API.md` for semantics and examples.
 
+### P1 — Randomized differential tests
+
+- **Next (`1.3.0`)**
+- Generate random circuits and compare Rust against the Python backend:
+  - random 1–6 qubit circuits
+  - controls
+  - diagonal gates
+  - SWAP runs
+  - QFT/IQFT
+  - `uncompute`
+  - QASM output
+  - state vectors after each gate
+- Add benchmark regression checks with generous tolerances.
+- Why: fusion and bit-order bugs are subtle; randomized parity testing catches
+  cases hand-written tests miss.
 
 ### P1 — Native QFT and QASM helpers
 

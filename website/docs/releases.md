@@ -1,3 +1,7 @@
+> **AI-assisted docs.** Parts of this page were drafted or edited with AI
+> assistance. The project creator reviews and maintains the final text; see
+> [the AI notice](./ai-notice.md).
+
 # Releases
 
 This page tracks Quantar versions without requiring a ouija board or a
