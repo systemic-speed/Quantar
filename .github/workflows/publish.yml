@@ -8,6 +8,7 @@ on:
 jobs:
   build-wheels:
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.os == 'ubuntu-latest' && 'quay.io/pypa/manylinux_2_28_x86_64' || '' }}
     strategy:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
@@ -19,20 +20,45 @@ jobs:
         uses: astral-sh/setup-uv@v5
 
       - name: Install Python targets
-        run: uv python install 3.12 3.14 3.15 3.14t 3.15t
+        run: uv python install 3.12 3.14t 3.15t
 
       - name: Build wheels
         shell: bash
         run: |
-          for py in 3.12 3.14 3.15 3.14t 3.15t; do
+          for py in 3.12 3.14t 3.15t; do
             uv build --wheel --python "$py"
           done
 
       - name: Repair Linux wheels for PyPI
         if: matrix.os == 'ubuntu-latest'
-        run: uvx auditwheel repair dist/*.whl -w dist/ --exclude libpython* && rm dist/*-linux_*.whl
+        run: uvx auditwheel repair dist/*.whl -w dist/ --exclude libpython* && rm -f dist/*-linux_*.whl
 
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}
           path: dist/*.whl
+
+  publish:
+    needs: build-wheels
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Required for PyPI Trusted Publishing (OIDC)
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build sdist
+        run: uv build --sdist
+
+      - name: Download all wheels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          path: dist/
+          merge-multiple: true
+
+      - name: Publish to PyPI
+        run: twine upload dist/*
